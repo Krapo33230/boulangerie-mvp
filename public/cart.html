@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mon Panier — Boulangerie</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="header">
+    <a href="/menu" class="back-btn">←</a>
+    <h1>Mon Panier</h1>
+    <a href="/menu" class="cart-badge" id="cart-count">🛒</a>
+  </header>
+
+  <!-- CONTENU -->
+  <div style="padding-bottom: 100px;">
+
+    <!-- ARTICLES DU PANIER -->
+    <div class="section">
+      <div id="cart-items"></div>
+    </div>
+
+    <!-- FORMULAIRE COMMANDE -->
+    <div id="order-form" style="display:none;">
+      <div class="section">
+        <div class="card">
+          <div class="section-title">👤 Votre prénom</div>
+          <div class="form-group">
+            <label>Prénom (pour le retrait)</label>
+            <input type="text" id="customer-name" placeholder="Ex : Marie" maxlength="30">
+          </div>
+        </div>
+
+        <!-- CRÉNEAUX HORAIRES -->
+        <div class="card">
+          <div class="section-title">🕐 Heure de retrait</div>
+          <div id="slots-container">
+            <p style="color:var(--text-s);font-size:0.9rem;">Chargement des créneaux...</p>
+          </div>
+        </div>
+
+        <!-- PAIEMENT SIMULÉ -->
+        <div class="card">
+          <div class="section-title">💳 Paiement</div>
+          <div class="payment-box">
+            <div class="label">Carte bancaire</div>
+            <div class="value">•••• •••• •••• 4242</div>
+            <div class="card-row">
+              <div>
+                <div class="label">Expire</div>
+                <div class="value">12/27</div>
+              </div>
+              <div>
+                <div class="label">CVV</div>
+                <div class="value">•••</div>
+              </div>
+            </div>
+          </div>
+          <p class="payment-simulated">✅ Paiement simulé — aucune transaction réelle</p>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- BARRE STICKY -->
+  <div class="sticky-bottom">
+    <div id="empty-actions" style="display:none;">
+      <a href="/menu" class="btn btn-outline">← Retour au menu</a>
+    </div>
+    <div id="order-actions">
+      <div class="cart-total" style="margin-bottom:10px;">
+        <span class="cart-total-label">Total</span>
+        <span class="cart-total-amount" id="cart-total-display">0,00 €</span>
+      </div>
+      <button class="btn btn-gold" id="order-btn" onclick="placeOrder()">
+        ✅ Confirmer la commande
+      </button>
+    </div>
+  </div>
+
+  <script src="/js/cart.js"></script>
+  <script>
+    let selectedSlot = null;
+
+    // ── Afficher le panier ─────────────────────────────────────
+    function renderCart() {
+      const items = Cart.get();
+      const container = document.getElementById('cart-items');
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="empty">
+            <span class="empty-icon">🛒</span>
+            <p style="margin-bottom:16px;">Votre panier est vide</p>
+          </div>`;
+        document.getElementById('order-form').style.display = 'none';
+        document.getElementById('order-actions').style.display = 'none';
+        document.getElementById('empty-actions').style.display = 'block';
+        return;
+      }
+
+      document.getElementById('order-form').style.display = 'block';
+      document.getElementById('order-actions').style.display = 'block';
+      document.getElementById('empty-actions').style.display = 'none';
+
+      container.innerHTML = `
+        <div class="card">
+          <div class="section-title">🥖 Votre commande</div>
+          ${items.map(item => `
+            <div class="cart-item">
+              <div class="cart-item-emoji">${item.emoji}</div>
+              <div class="cart-item-info">
+                <div class="cart-item-name">${item.name}</div>
+                <div class="cart-item-price">${item.qty} × ${item.price.toFixed(2)} €</div>
+              </div>
+              <div class="cart-item-total">${(item.qty * item.price).toFixed(2)} €</div>
+              <button class="remove-btn" onclick="removeItem(${item.id})" title="Supprimer">✕</button>
+            </div>
+          `).join('')}
+          <div class="cart-total">
+            <span class="cart-total-label">Total à payer</span>
+            <span class="cart-total-amount">${Cart.total().toFixed(2).replace('.', ',')} €</span>
+          </div>
+        </div>`;
+
+      document.getElementById('cart-total-display').textContent =
+        Cart.total().toFixed(2).replace('.', ',') + ' €';
+
+      Cart.updateBadge();
+    }
+
+    // ── Supprimer un article ───────────────────────────────────
+    function removeItem(id) {
+      Cart.remove(id);
+      renderCart();
+    }
+
+    // ── Charger les créneaux ───────────────────────────────────
+    async function loadSlots() {
+      try {
+        const res = await fetch('/api/slots');
+        const data = await res.json();
+        const container = document.getElementById('slots-container');
+
+        if (!data.slots || data.slots.length === 0) {
+          container.innerHTML = `<p style="color:var(--red);font-size:0.9rem;">
+            Plus de créneaux disponibles aujourd'hui (service 11h-14h30).
+          </p>`;
+          return;
+        }
+
+        container.innerHTML = `
+          <div class="slots-grid">
+            ${data.slots.map(slot => `
+              <button class="slot-btn" data-slot="${slot}" onclick="selectSlot('${slot}', this)">
+                ${slot}
+              </button>
+            `).join('')}
+          </div>`;
+      } catch {
+        document.getElementById('slots-container').innerHTML =
+          '<p style="color:var(--red);">Erreur de chargement.</p>';
+      }
+    }
+
+    // ── Sélectionner un créneau ────────────────────────────────
+    function selectSlot(slot, btn) {
+      selectedSlot = slot;
+      document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+    }
+
+    // ── Passer la commande ─────────────────────────────────────
+    async function placeOrder() {
+      const name = document.getElementById('customer-name').value.trim();
+      if (!name) { showToast('Entrez votre prénom', 'error'); return; }
+      if (!selectedSlot) { showToast('Choisissez un créneau horaire', 'error'); return; }
+
+      const btn = document.getElementById('order-btn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Traitement...';
+
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: name,
+            slot: selectedSlot,
+            items: Cart.get().map(i => ({ id: i.id, qty: i.qty }))
+          })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          showToast(data.error || 'Erreur lors de la commande', 'error');
+          btn.disabled = false;
+          btn.textContent = '✅ Confirmer la commande';
+          return;
+        }
+
+        // Succès : vider le panier et rediriger
+        Cart.clear();
+        window.location.href = `/confirm?id=${data.id}&slot=${selectedSlot}&name=${encodeURIComponent(name)}&total=${data.total}`;
+
+      } catch {
+        showToast('Erreur réseau, réessayez', 'error');
+        btn.disabled = false;
+        btn.textContent = '✅ Confirmer la commande';
+      }
+    }
+
+    // ── Init ───────────────────────────────────────────────────
+    Cart.updateBadge();
+    renderCart();
+    loadSlots();
+  </script>
+</body>
+</html>

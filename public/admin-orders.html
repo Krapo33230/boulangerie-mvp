@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Commandes</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    body { max-width: 600px; }
+    .filter-bar {
+      display: flex; gap: 8px; padding: 12px 16px;
+      background: var(--warm); overflow-x: auto; scrollbar-width: none;
+    }
+    .filter-bar::-webkit-scrollbar { display: none; }
+    .filter-btn {
+      flex-shrink: 0; padding: 6px 14px; border-radius: 20px;
+      border: 2px solid transparent; background: var(--white);
+      color: var(--text-s); font-size: 0.82rem; font-weight: 600; cursor: pointer;
+    }
+    .filter-btn.active { background: var(--brown); color: var(--cream); border-color: var(--brown); }
+    .order-card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); margin: 0 16px 12px; padding: 16px; }
+    .order-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+    .order-name { font-weight: 700; font-size: 1rem; }
+    .order-slot { font-size: 0.75rem; color: var(--text-s); }
+    .order-items { font-size: 0.82rem; color: var(--text-s); margin-bottom: 12px; line-height: 1.5; }
+    .order-footer { display: flex; justify-content: space-between; align-items: center; }
+    .order-total { font-family: 'Playfair Display', serif; font-size: 1.1rem; color: var(--brown); }
+    .status-select { padding: 6px 10px; border: 2px solid var(--warm); border-radius: var(--radius-s); font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+    .order-time { font-size: 0.72rem; color: var(--text-s); margin-top: 4px; }
+    .stats-bar { display: flex; gap: 10px; padding: 12px 16px; }
+    .stat { flex: 1; background: var(--white); border-radius: var(--radius-s); padding: 12px; text-align: center; box-shadow: var(--shadow); }
+    .stat-num { font-family: 'Playfair Display', serif; font-size: 1.5rem; color: var(--brown); }
+    .stat-label { font-size: 0.7rem; color: var(--text-s); text-transform: uppercase; font-weight: 600; }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER ADMIN -->
+  <header class="admin-header">
+    <h1>🥖 Admin Boulangerie</h1>
+    <button onclick="loadOrders()" style="background:none;border:none;color:#E8E0D5;cursor:pointer;font-size:1.2rem;" title="Rafraîchir">🔄</button>
+  </header>
+
+  <!-- NAV -->
+  <nav class="admin-nav">
+    <a href="/admin">📦 Produits</a>
+    <a href="/admin/orders" class="active">📋 Commandes</a>
+  </nav>
+
+  <!-- STATS -->
+  <div class="stats-bar" id="stats-bar"></div>
+
+  <!-- FILTRES -->
+  <div class="filter-bar">
+    <button class="filter-btn active" data-filter="all">Toutes</button>
+    <button class="filter-btn" data-filter="pending">⏳ En attente</button>
+    <button class="filter-btn" data-filter="ready">✅ Prêtes</button>
+    <button class="filter-btn" data-filter="done">📦 Terminées</button>
+  </div>
+
+  <!-- LISTE COMMANDES -->
+  <div id="orders-list" style="padding-top:12px;padding-bottom:20px;"></div>
+
+  <script src="/js/cart.js"></script>
+  <script>
+    let allOrders = [];
+    let currentFilter = 'all';
+
+    // ── Charger les commandes ──────────────────────────────────
+    async function loadOrders() {
+      try {
+        const res = await fetch('/api/orders');
+        allOrders = await res.json();
+        renderStats();
+        renderOrders();
+      } catch {
+        document.getElementById('orders-list').innerHTML =
+          '<div class="empty"><span class="empty-icon">😕</span>Impossible de charger les commandes.</div>';
+      }
+    }
+
+    // ── Stats ──────────────────────────────────────────────────
+    function renderStats() {
+      const pending = allOrders.filter(o => o.status === 'pending').length;
+      const ready   = allOrders.filter(o => o.status === 'ready').length;
+      const total   = allOrders.reduce((s, o) => s + o.total, 0);
+
+      document.getElementById('stats-bar').innerHTML = `
+        <div class="stat"><div class="stat-num">${pending}</div><div class="stat-label">En attente</div></div>
+        <div class="stat"><div class="stat-num">${ready}</div><div class="stat-label">Prêtes</div></div>
+        <div class="stat"><div class="stat-num">${total.toFixed(0)} €</div><div class="stat-label">CA du jour</div></div>
+      `;
+    }
+
+    // ── Afficher les commandes ─────────────────────────────────
+    function renderOrders() {
+      const list = currentFilter === 'all'
+        ? allOrders
+        : allOrders.filter(o => o.status === currentFilter);
+
+      const container = document.getElementById('orders-list');
+
+      if (list.length === 0) {
+        container.innerHTML = `<div class="empty"><span class="empty-icon">📋</span>Aucune commande ici.</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map(o => {
+        const itemsText = o.items.map(i => `${i.emoji} ${i.name} ×${i.qty}`).join(' · ');
+        const time = new Date(o.created_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+        return `
+          <div class="order-card">
+            <div class="order-header">
+              <div>
+                <div class="order-name">👤 ${o.customer_name}</div>
+                <div class="order-slot">⏰ Retrait : <strong>${o.slot}</strong></div>
+                <div class="order-time">Commandé à ${time}</div>
+              </div>
+              <span class="status-badge status-${o.status}">
+                ${o.status === 'pending' ? '⏳ En attente' : o.status === 'ready' ? '✅ Prête' : '📦 Terminée'}
+              </span>
+            </div>
+            <div class="order-items">${itemsText}</div>
+            <div class="order-footer">
+              <div class="order-total">${o.total.toFixed(2).replace('.', ',')} €</div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <span style="font-size:0.75rem;color:var(--text-s);font-weight:700;">#${o.id}</span>
+                <select class="status-select" onchange="updateStatus('${o.id}', this.value)">
+                  <option value="pending"  ${o.status==='pending' ?'selected':''}>⏳ En attente</option>
+                  <option value="ready"    ${o.status==='ready'   ?'selected':''}>✅ Prête</option>
+                  <option value="done"     ${o.status==='done'    ?'selected':''}>📦 Terminée</option>
+                </select>
+              </div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ── Changer le statut ──────────────────────────────────────
+    async function updateStatus(id, status) {
+      await fetch(`/api/orders/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      showToast('Statut mis à jour', 'success');
+      loadOrders();
+    }
+
+    // ── Filtres ────────────────────────────────────────────────
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        renderOrders();
+      });
+    });
+
+    // ── Auto-refresh toutes les 30 secondes ───────────────────
+    loadOrders();
+    setInterval(loadOrders, 30000);
+  </script>
+</body>
+</html>

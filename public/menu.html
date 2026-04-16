@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menu — Boulangerie</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header class="header">
+    <a href="/" class="back-btn">←</a>
+    <h1>Notre Menu</h1>
+    <a href="/cart" class="cart-badge" id="cart-count">🛒</a>
+  </header>
+
+  <!-- ONGLETS CATÉGORIES -->
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-cat="all">Tout</button>
+    <button class="tab" data-cat="menus">🥙 Menus</button>
+    <button class="tab" data-cat="sandwichs">🥪 Sandwichs</button>
+    <button class="tab" data-cat="desserts">🥐 Desserts</button>
+    <button class="tab" data-cat="boissons">☕ Boissons</button>
+    <button class="tab" data-cat="invendus">🏷️ Invendus</button>
+  </div>
+
+  <!-- LISTE PRODUITS -->
+  <div class="products-grid" id="products">
+    <div style="text-align:center;padding:40px;color:var(--text-s);">
+      <span class="loader">⏳</span>
+    </div>
+  </div>
+
+  <!-- BARRE STICKY PANIER -->
+  <div class="sticky-bottom" id="sticky-bar" style="display:none;">
+    <a href="/cart" class="btn btn-primary">
+      Voir mon panier · <span id="sticky-count">0</span> article(s)
+      · <span id="sticky-total">0,00</span> €
+    </a>
+  </div>
+
+  <script src="/js/cart.js"></script>
+  <script>
+    let allProducts = [];
+    let currentCat = 'all';
+
+    // ── Chargement des produits ────────────────────────────────
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/products');
+        allProducts = await res.json();
+        renderProducts();
+      } catch {
+        document.getElementById('products').innerHTML =
+          '<div class="empty"><span class="empty-icon">😕</span>Impossible de charger le menu.</div>';
+      }
+    }
+
+    // ── Affichage des produits ─────────────────────────────────
+    function renderProducts() {
+      const list = currentCat === 'all'
+        ? allProducts
+        : allProducts.filter(p => p.category === currentCat);
+
+      const grid = document.getElementById('products');
+
+      if (list.length === 0) {
+        grid.innerHTML = '<div class="empty"><span class="empty-icon">🔍</span>Aucun produit dans cette catégorie.</div>';
+        return;
+      }
+
+      const cartItems = Cart.get();
+
+      grid.innerHTML = list.map(p => {
+        const cartItem = cartItems.find(i => i.id === p.id);
+        const inCart = cartItem ? cartItem.qty : 0;
+        const isOut = p.stock <= 0;
+
+        const badgeHtml = p.category === 'invendus'
+          ? `<span class="product-badge badge-invendus">Prix réduit</span> `
+          : '';
+        const stockBadge = p.stock <= 3 && p.stock > 0
+          ? `<span class="product-badge badge-stock">Plus que ${p.stock} !</span>`
+          : '';
+
+        const actionHtml = isOut
+          ? `<span style="font-size:0.75rem;color:var(--red);font-weight:600;">Épuisé</span>`
+          : inCart > 0
+          ? `<div class="qty-control">
+               <button class="qty-btn" onclick="changeQty(${p.id}, ${inCart - 1})">−</button>
+               <span class="qty-num">${inCart}</span>
+               <button class="qty-btn" onclick="changeQty(${p.id}, ${inCart + 1})">+</button>
+             </div>`
+          : `<button class="add-btn" onclick="addToCart(${p.id})">+</button>`;
+
+        return `
+          <div class="product-card ${isOut ? 'out-of-stock' : ''}" id="card-${p.id}">
+            <div class="product-emoji">${p.image_emoji}</div>
+            <div class="product-info">
+              <div class="product-name">${p.name}</div>
+              <div class="product-desc">${p.description}</div>
+              <div class="product-price">${badgeHtml}${p.price.toFixed(2)} € ${stockBadge}</div>
+            </div>
+            ${actionHtml}
+          </div>`;
+      }).join('');
+
+      updateStickyBar();
+    }
+
+    // ── Ajouter au panier ──────────────────────────────────────
+    function addToCart(id) {
+      const product = allProducts.find(p => p.id === id);
+      Cart.add(product);
+      showToast(`${product.image_emoji} Ajouté !`, 'success');
+      renderProducts(); // Rafraîchit les boutons
+    }
+
+    // ── Modifier la quantité ───────────────────────────────────
+    function changeQty(id, newQty) {
+      Cart.setQty(id, newQty);
+      renderProducts();
+    }
+
+    // ── Barre sticky panier ────────────────────────────────────
+    function updateStickyBar() {
+      const count = Cart.count();
+      const bar = document.getElementById('sticky-bar');
+      if (count > 0) {
+        bar.style.display = 'block';
+        document.getElementById('sticky-count').textContent = count;
+        document.getElementById('sticky-total').textContent = Cart.total().toFixed(2).replace('.', ',');
+        // Ajoute du padding pour que les derniers produits ne soient pas cachés
+        document.querySelector('.products-grid').style.paddingBottom = '80px';
+      } else {
+        bar.style.display = 'none';
+        document.querySelector('.products-grid').style.paddingBottom = '16px';
+      }
+      Cart.updateBadge();
+    }
+
+    // ── Onglets ────────────────────────────────────────────────
+    document.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentCat = tab.dataset.cat;
+        renderProducts();
+      });
+    });
+
+    // ── Init ───────────────────────────────────────────────────
+    Cart.updateBadge();
+    loadProducts();
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Commande confirmée !</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+  <div class="confirm-hero">
+    <div class="confirm-icon" id="icon">🎉</div>
+    <h2 id="title">Commande confirmée !</h2>
+    <p id="subtitle" style="color:var(--text-s);font-size:0.9rem;line-height:1.5;"></p>
+  </div>
+
+  <div class="section">
+    <!-- Numéro de commande -->
+    <div class="order-id card">
+      <div class="label">N° de commande</div>
+      <div class="value" id="order-id">—</div>
+    </div>
+
+    <!-- Infos récap -->
+    <div class="card" id="recap">
+      <div class="section-title">📋 Récapitulatif</div>
+      <div id="recap-content"></div>
+    </div>
+
+    <!-- Instructions -->
+    <div class="card" style="background:var(--warm);border:none;box-shadow:none;">
+      <p style="font-size:0.9rem;line-height:1.6;color:var(--text);">
+        📍 <strong>Présentez ce numéro de commande</strong> à la caisse au moment du retrait.<br><br>
+        ⏰ Votre commande sera prête à <strong id="slot-display">—</strong>.<br><br>
+        💡 Vous pouvez faire une capture d'écran de cette page.
+      </p>
+    </div>
+
+    <!-- Bouton recommander -->
+    <a href="/menu" class="btn btn-primary" style="margin-top:8px;">
+      🔄 Passer une nouvelle commande
+    </a>
+  </div>
+
+  <script src="/js/cart.js"></script>
+  <script>
+    // Lire les paramètres URL
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('id') || '—';
+    const slot    = params.get('slot') || '—';
+    const name    = params.get('name') || '';
+    const total   = parseFloat(params.get('total') || 0);
+
+    // Remplir la page
+    document.getElementById('order-id').textContent = orderId;
+    document.getElementById('slot-display').textContent = slot;
+    document.getElementById('subtitle').textContent =
+      `Merci ${name} ! Votre commande a bien été enregistrée.`;
+
+    document.getElementById('recap-content').innerHTML = `
+      <div class="cart-item">
+        <div class="cart-item-emoji">🕐</div>
+        <div class="cart-item-info">
+          <div class="cart-item-name">Retrait prévu</div>
+          <div class="cart-item-price">Aujourd'hui</div>
+        </div>
+        <div class="cart-item-total">${slot}</div>
+      </div>
+      <div class="cart-item">
+        <div class="cart-item-emoji">💰</div>
+        <div class="cart-item-info">
+          <div class="cart-item-name">Total payé</div>
+          <div class="cart-item-price">Paiement simulé ✅</div>
+        </div>
+        <div class="cart-item-total">${total.toFixed(2).replace('.', ',')} €</div>
+      </div>
+    `;
+
+    Cart.updateBadge();
+  </script>
+</body>
+</html>

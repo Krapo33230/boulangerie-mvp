@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin — Produits</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    body { max-width: 600px; }
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .admin-table th { background: var(--warm); padding: 10px 8px; text-align: left; font-weight: 600; color: var(--text-s); font-size: 0.75rem; text-transform: uppercase; }
+    .admin-table td { padding: 10px 8px; border-bottom: 1px solid var(--warm); vertical-align: middle; }
+    .admin-table tr:hover td { background: #fdf9f5; }
+    .stock-input { width: 55px; padding: 4px 6px; border: 2px solid var(--warm); border-radius: 6px; text-align: center; font-weight: 600; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center; }
+    .modal-overlay.open { display: flex; }
+    .modal { background: var(--white); border-radius: var(--radius); padding: 24px; width: 90%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
+    .modal h3 { font-family: 'Playfair Display', serif; font-size: 1.2rem; margin-bottom: 16px; color: var(--brown); }
+    .emoji-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
+    .emoji-opt { font-size: 1.4rem; text-align: center; padding: 6px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; }
+    .emoji-opt.selected, .emoji-opt:hover { border-color: var(--brown); background: var(--warm); }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER ADMIN -->
+  <header class="admin-header">
+    <h1>🥖 Admin Boulangerie</h1>
+    <a href="/" style="color:#E8E0D5;font-size:0.8rem;">← Voir le site</a>
+  </header>
+
+  <!-- NAV -->
+  <nav class="admin-nav">
+    <a href="/admin" class="active">📦 Produits</a>
+    <a href="/admin/orders">📋 Commandes</a>
+  </nav>
+
+  <!-- BOUTON AJOUTER -->
+  <div class="section">
+    <button class="btn btn-primary" onclick="openModal()">+ Ajouter un produit</button>
+  </div>
+
+  <!-- TABLE PRODUITS -->
+  <div class="section" style="padding-top:0;">
+    <div class="card" style="padding:0;overflow:hidden;">
+      <table class="admin-table" id="products-table">
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th>Prix</th>
+            <th>Stock</th>
+            <th>Statut</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="products-body">
+          <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-s);">Chargement...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- MODAL AJOUT/ÉDITION -->
+  <div class="modal-overlay" id="modal">
+    <div class="modal">
+      <h3 id="modal-title">Nouveau produit</h3>
+      <input type="hidden" id="edit-id">
+
+      <div class="form-group">
+        <label>Nom *</label>
+        <input type="text" id="f-name" placeholder="Ex : Pain au Chocolat">
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <input type="text" id="f-desc" placeholder="Beurre AOP, chocolat 70%">
+      </div>
+      <div class="form-group">
+        <label>Prix (€) *</label>
+        <input type="number" id="f-price" min="0" step="0.10" placeholder="1.40">
+      </div>
+      <div class="form-group">
+        <label>Catégorie *</label>
+        <select id="f-cat">
+          <option value="menus">🥙 Menus</option>
+          <option value="sandwichs">🥪 Sandwichs</option>
+          <option value="desserts">🥐 Desserts</option>
+          <option value="boissons">☕ Boissons</option>
+          <option value="invendus">🏷️ Invendus</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Stock</label>
+        <input type="number" id="f-stock" min="0" value="99">
+      </div>
+      <div class="form-group">
+        <label>Emoji</label>
+        <div class="emoji-grid" id="emoji-grid">
+          <!-- Rempli par JS -->
+        </div>
+        <input type="hidden" id="f-emoji" value="🍞">
+      </div>
+
+      <div style="display:flex;gap:10px;margin-top:8px;">
+        <button class="btn btn-primary" onclick="saveProduct()">💾 Enregistrer</button>
+        <button class="btn btn-outline" onclick="closeModal()">Annuler</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/cart.js"></script>
+  <script>
+    const EMOJIS = ['🍞','🥖','🥐','🥨','🧀','🥪','🥙','🌮','🍔','🥗','🍰','🎂','🧁','🍩','🍋','🍓','☕','🍵','🥤','💧','🍊','🍹','🧃','🏷️'];
+    let selectedEmoji = '🍞';
+
+    // ── Initialiser la grille emoji ────────────────────────────
+    document.getElementById('emoji-grid').innerHTML = EMOJIS.map(e => `
+      <div class="emoji-opt ${e === selectedEmoji ? 'selected' : ''}"
+           onclick="selectEmoji('${e}', this)">${e}</div>
+    `).join('');
+
+    function selectEmoji(e, el) {
+      selectedEmoji = e;
+      document.getElementById('f-emoji').value = e;
+      document.querySelectorAll('.emoji-opt').forEach(o => o.classList.remove('selected'));
+      el.classList.add('selected');
+    }
+
+    // ── Charger les produits ───────────────────────────────────
+    async function loadProducts() {
+      const res = await fetch('/api/products/all');
+      const products = await res.json();
+      const tbody = document.getElementById('products-body');
+
+      if (products.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-s);">Aucun produit</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = products.map(p => `
+        <tr>
+          <td>
+            <span style="font-size:1.1rem;">${p.image_emoji}</span>
+            <strong style="margin-left:6px;">${p.name}</strong>
+            <div style="font-size:0.72rem;color:var(--text-s);">${p.category}</div>
+          </td>
+          <td><strong>${p.price.toFixed(2)} €</strong></td>
+          <td>
+            <input type="number" class="stock-input" value="${p.stock}" min="0"
+              onchange="updateStock(${p.id}, this.value, ${p.available})">
+          </td>
+          <td>
+            <button onclick="toggleAvail(${p.id}, ${p.available})"
+              class="btn btn-sm ${p.available ? 'btn-success' : 'btn-danger'}"
+              style="padding:5px 10px;">
+              ${p.available ? '✅ Actif' : '❌ Désactivé'}
+            </button>
+          </td>
+          <td>
+            <button onclick="editProduct(${JSON.stringify(p).replace(/"/g, '&quot;')})"
+              class="btn btn-sm btn-outline">✏️</button>
+            <button onclick="deleteProduct(${p.id}, '${p.name}')"
+              class="btn btn-sm btn-danger" style="margin-top:4px;">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    // ── Mettre à jour le stock directement ────────────────────
+    async function updateStock(id, stock, available) {
+      // Récupère les données actuelles
+      const res = await fetch('/api/products/all');
+      const products = await res.json();
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...p, stock: parseInt(stock), available: parseInt(stock) > 0 ? p.available : 0 })
+      });
+      showToast('Stock mis à jour', 'success');
+      loadProducts();
+    }
+
+    // ── Activer / désactiver ───────────────────────────────────
+    async function toggleAvail(id, current) {
+      const res = await fetch('/api/products/all');
+      const products = await res.json();
+      const p = products.find(x => x.id === id);
+      if (!p) return;
+      await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...p, available: current ? 0 : 1 })
+      });
+      loadProducts();
+    }
+
+    // ── Ouvrir modal (nouveau) ─────────────────────────────────
+    function openModal() {
+      document.getElementById('modal-title').textContent = 'Nouveau produit';
+      document.getElementById('edit-id').value = '';
+      document.getElementById('f-name').value = '';
+      document.getElementById('f-desc').value = '';
+      document.getElementById('f-price').value = '';
+      document.getElementById('f-cat').value = 'sandwichs';
+      document.getElementById('f-stock').value = 99;
+      selectEmoji('🍞', document.querySelector('.emoji-opt'));
+      document.getElementById('modal').classList.add('open');
+    }
+
+    // ── Ouvrir modal (édition) ─────────────────────────────────
+    function editProduct(p) {
+      document.getElementById('modal-title').textContent = 'Modifier le produit';
+      document.getElementById('edit-id').value = p.id;
+      document.getElementById('f-name').value = p.name;
+      document.getElementById('f-desc').value = p.description;
+      document.getElementById('f-price').value = p.price;
+      document.getElementById('f-cat').value = p.category;
+      document.getElementById('f-stock').value = p.stock;
+      // Sélectionner le bon emoji
+      const emojiEl = document.querySelector(`.emoji-opt:nth-child(${EMOJIS.indexOf(p.image_emoji) + 1})`);
+      if (emojiEl) selectEmoji(p.image_emoji, emojiEl);
+      document.getElementById('modal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.remove('open');
+    }
+
+    // ── Sauvegarder ───────────────────────────────────────────
+    async function saveProduct() {
+      const id = document.getElementById('edit-id').value;
+      const body = {
+        name:        document.getElementById('f-name').value.trim(),
+        description: document.getElementById('f-desc').value.trim(),
+        price:       parseFloat(document.getElementById('f-price').value),
+        category:    document.getElementById('f-cat').value,
+        stock:       parseInt(document.getElementById('f-stock').value),
+        available:   1,
+        image_emoji: document.getElementById('f-emoji').value || selectedEmoji
+      };
+      if (!body.name || !body.price) { showToast('Nom et prix requis', 'error'); return; }
+
+      const url    = id ? `/api/products/${id}` : '/api/products';
+      const method = id ? 'PUT' : 'POST';
+      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+      if (res.ok) {
+        showToast(id ? 'Produit mis à jour' : 'Produit ajouté', 'success');
+        closeModal();
+        loadProducts();
+      } else {
+        const d = await res.json();
+        showToast(d.error || 'Erreur', 'error');
+      }
+    }
+
+    // ── Supprimer ─────────────────────────────────────────────
+    async function deleteProduct(id, name) {
+      if (!confirm(`Supprimer "${name}" ?`)) return;
+      await fetch(`/api/products/${id}`, { method: 'DELETE' });
+      showToast('Produit supprimé');
+      loadProducts();
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
